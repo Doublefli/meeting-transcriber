@@ -1,0 +1,8 @@
+# Windows 系统音频回环采集（回环 = 远端声音，麦克风 = 本地声音）
+soundcard>=0.4.3
+numpy>=1.26
+
+# 识别 / 断句 / 声纹，全都走 ONNX Runtime，不需要 torch
+sherpa-onnx>=1.10
+
+python-dotenv>=1.0

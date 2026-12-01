@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>会议转写</title>
+<style>
+  :root{
+    --bg:#0e1014; --panel:#161a21; --panel-2:#1d222b; --line:#272d38;
+    --text:#e8ecf1; --muted:#8d97a6; --dim:#5d6675;
+    --teal:#5dcaa5; --blue:#85b7eb; --amber:#ef9f27; --red:#f09595; --green:#97c459; --purple:#b39ddb;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+    font:14px/1.65 -apple-system,"Segoe UI","Microsoft YaHei",system-ui,sans-serif}
+  button{font-family:inherit;font-size:13px;border-radius:8px;border:1px solid var(--line);
+    background:var(--panel-2);color:var(--text);padding:7px 14px;cursor:pointer;transition:.15s}
+  button:hover{border-color:#3a4252;background:#232935}
+  button.primary{background:#1b4b3d;border-color:#2c6f5b;color:#d8f5ea}
+  button.primary:hover{background:#215a49}
+  button.danger{background:#3d1f1f;border-color:#5e2f2f;color:#f2d5d5}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  header{display:flex;align-items:center;gap:12px;padding:12px 20px;border-bottom:1px solid var(--line);
+    background:var(--panel);position:sticky;top:0;z-index:20}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--dim);flex:0 0 auto}
+  .dot.on{background:var(--teal);box-shadow:0 0 0 3px rgba(93,202,165,.15)}
+  .dot.err{background:var(--red)}
+  .brand{font-size:14px;font-weight:500;letter-spacing:.3px}
+  #statusText{color:var(--muted);font-size:12.5px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .chip{font-size:11px;border:1px solid var(--line);border-radius:999px;padding:1px 9px;white-space:nowrap;
+    color:var(--dim);flex:0 0 auto}
+  .chip.on{color:var(--teal)}
+  main{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px;padding:14px 20px 20px;
+    height:calc(100vh - 57px)}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;display:flex;
+    flex-direction:column;overflow:hidden;min-height:0}
+  .panel-head{padding:10px 16px;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted);
+    display:flex;justify-content:space-between;align-items:center;flex:0 0 auto;letter-spacing:.5px}
+  .stream{overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:10px;flex:1;min-height:0}
+  .empty{color:var(--dim);font-size:13px;margin:auto;text-align:center;line-height:2}
+  .seg{display:flex;gap:10px;align-items:flex-start}
+  .seg .t{color:var(--dim);font-size:11.5px;font-variant-numeric:tabular-nums;flex:0 0 44px;padding-top:3px}
+  .seg .who{flex:0 0 auto;font-size:11.5px;padding:1px 8px;border-radius:999px;border:1px solid var(--line);
+    margin-top:2px;white-space:nowrap;max-width:160px;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+  .seg .who:hover{filter:brightness(1.25)}
+  /* 气泡里的改名框别抢整行：右栏的 ren 是 flex:1，在发言流里要把宽度钉住 */
+  .seg input.ren{flex:0 0 auto;width:150px;font-size:11.5px}
+  .seg .txt{flex:1;min-width:0;word-break:break-word}
+  .seg .txt .warn{color:var(--amber);font-size:11px;margin-left:4px}
+  .side{display:flex;flex-direction:column;gap:14px;min-height:0}
+  .side .panel{flex:0 1 auto}
+  .spk{padding:9px 14px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;cursor:pointer}
+  .spk:last-child{border-bottom:none}
+  .spk:hover{background:var(--panel-2)}
+  .spk .bar{height:4px;border-radius:2px;background:var(--panel-2);flex:1;overflow:hidden}
+  .spk .bar i{display:block;height:100%;border-radius:2px;background:var(--teal)}
+  .spk .nm{font-size:12.5px;flex:0 0 auto;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .spk .edit{opacity:0;font-size:11px;color:var(--dim);flex:0 0 auto;transition:.15s;padding:0 2px}
+  .spk:hover .edit{opacity:1}
+  input.ren{flex:1;min-width:0;background:var(--panel);border:1px solid var(--teal);border-radius:6px;
+    color:var(--text);padding:2px 6px;font:inherit;font-size:12.5px;outline:none}
+  .spk .sec{font-size:11px;color:var(--dim);font-variant-numeric:tabular-nums;flex:0 0 auto}
+  .meta{padding:12px 14px;font-size:11.5px;color:var(--muted);line-height:1.9}
+  .meta b{color:var(--text);font-weight:500}
+  .row{display:flex;gap:8px;align-items:center;padding:0 20px 0}
+  input[type=text]{flex:1;background:var(--panel-2);border:1px solid var(--line);border-radius:8px;
+    color:var(--text);padding:7px 10px;font:inherit;font-size:12.5px;outline:none;min-width:0}
+  input[type=text]:focus{border-color:#3a4252}
+  .hint{color:var(--dim);font-size:11.5px}
+
+  /* 提示条：设备换了、麦克风静音了这类事必须让人看见，但不能挤动布局 */
+  #noticeBar{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(16px);
+    background:#2a2114;border:1px solid #5a4520;color:#f0c98a;padding:9px 16px;border-radius:10px;
+    font-size:12.5px;max-width:min(720px,80vw);opacity:0;pointer-events:none;transition:.25s;z-index:60;
+    box-shadow:0 8px 30px rgba(0,0,0,.45)}
+  #noticeBar.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  /* 提示条上的动作按钮：能一键解决的事别让用户去找开关 */
+  #noticeBar.show{pointer-events:auto}
+  #noticeBar button{margin-left:12px;padding:3px 12px;font-size:12px;border-radius:7px;
+    background:#4a3418;border-color:#7a5c26;color:#ffd9a0}
+  #noticeBar button:hover{background:#5a4020}
+  .chip.click{cursor:pointer}
+  .chip.click:hover{border-color:#3a4252;color:var(--text)}
+  /* 「麦克风里可能不止一个人」：提示条 12 秒就没了，但这件事需要一直在那儿提醒 */
+  .chip.hint{border-color:var(--amber);color:var(--amber)}
+  .chip.hint::after{content:"●";margin-left:5px;font-size:8px;animation:blink 1.6s infinite}
+  @keyframes blink{0%,100%{opacity:1}50%{opacity:.25}}
+  .meta .dev{cursor:pointer;border-bottom:1px dashed var(--line)}
+  .meta .dev:hover{color:var(--teal);border-color:var(--teal)}
+  .spk .ops{display:flex;gap:3px;flex:0 0 auto}
+  .spk .op{opacity:0;font-size:11px;color:var(--dim);cursor:pointer;padding:0 2px;transition:.15s}
+  .spk:hover .op{opacity:1}
+  .spk .op:hover{color:var(--text)}
+  select{background:var(--panel-2);border:1px solid var(--line);color:var(--text);border-radius:6px;
+    font:inherit;font-size:11.5px;padding:2px 4px;outline:none;max-width:150px}
+
+  /* 设置面板 */
+  #mask{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:80;display:none}
+  #mask.show{display:block}
+  .sheet{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:min(540px,92vw);
+    max-height:86vh;background:var(--panel);border:1px solid var(--line);border-radius:14px;
+    z-index:81;display:none;box-shadow:0 20px 60px rgba(0,0,0,.5);overflow:hidden;
+    flex-direction:column}
+  .sheet.show{display:flex}
+  .sheet h3{margin:0;padding:13px 18px;border-bottom:1px solid var(--line);font-size:12.5px;
+    font-weight:500;color:var(--muted);letter-spacing:.5px}
+  .sheet .body{padding:16px 18px;display:flex;flex-direction:column;gap:16px;overflow-y:auto}
+  .field{display:flex;flex-direction:column;gap:6px}
+  .field>label{font-size:12.5px;color:var(--text)}
+  .field .sub{font-size:11.5px;color:var(--dim);line-height:1.65}
+  .switch{display:flex;align-items:center;gap:10px;cursor:pointer;user-select:none}
+  .switch span.t{font-size:12.5px}
+  .sw{width:38px;height:21px;border-radius:999px;background:var(--panel-2);border:1px solid var(--line);
+    position:relative;flex:0 0 auto;transition:.15s}
+  .sw i{position:absolute;top:2px;left:2px;width:15px;height:15px;border-radius:50%;
+    background:var(--dim);transition:.15s}
+  .sw.on{background:#1b4b3d;border-color:#2c6f5b}
+  .sw.on i{left:19px;background:var(--teal)}
+  .sheet .foot{padding:12px 18px;border-top:1px solid var(--line);display:flex;
+    justify-content:space-between;align-items:center;gap:10px}
+  #recInfo{font-size:11.5px;color:var(--muted);word-break:break-all;line-height:1.6}
+</style>
+</head>
+<body>
+<header>
+  <span class="dot" id="dot"></span>
+  <span class="brand">会议转写</span>
+  <span id="statusText">未连接</span>
+  <span class="chip" id="asrChip"></span>
+  <span class="chip click" id="localMode" title="点一下切换">麦克风：—</span>
+  <button id="btnSettings" title="设置：录音、保存位置、自动清理">⚙</button>
+  <button id="btnStart" class="primary">开始转写</button>
+  <button id="btnStop" class="danger" disabled>停止并导出</button>
+  <button id="btnExport">导出 md</button>
+</header>
+
+<div class="row" style="padding-top:10px">
+  <input type="text" id="filePath" placeholder="或者回放一个 wav 文件做验收，例如 samples/two_speakers.wav" />
+  <button id="btnReplay">回放</button>
+</div>
+
+<main>
+  <section class="panel">
+    <div class="panel-head"><span>实时稿子</span><span id="count">0 段</span></div>
+    <div class="stream" id="stream"><div class="empty">点「开始转写」，然后在会议里正常说话。<br>远端声音走扬声器回环，你自己的声音走麦克风，两路分开认。</div></div>
+  </section>
+
+  <section class="side">
+    <div class="panel">
+      <div class="panel-head"><span>参会者</span><span id="spkCount">—</span></div>
+      <div id="speakers"><div class="meta">还没有识别到说话人</div></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><span>状态</span></div>
+      <div class="meta" id="meta">等待开始…</div>
+    </div>
+  </section>
+</main>
+
+<div id="noticeBar"></div>
+
+<div id="mask"></div>
+<div class="sheet" id="sheet">
+  <h3>设置</h3>
+  <div class="body">
+    <div class="field">
+      <div class="switch" id="swSaveWrap"><span class="sw" id="swSave"><i></i></span>
+        <span class="t">保存录音（用于事后排查）</span></div>
+      <div class="sub">每次开始转写自动新建一个会议文件夹，整轨 + 每段音频 + 清单都放进去。
+        识别错了、声纹分不出人，拿这批音频就能复现。转写他人发言本身敏感，默认关闭。</div>
+    </div>
+
+    <div class="field">
+      <label>保存位置</label>
+      <input type="text" id="inpDir" placeholder="留空 = 项目下的 recordings 目录" />
+      <div class="sub" id="dirHint"></div>
+    </div>
+
+    <div class="field">
+      <label>会议名称（可选，加在文件夹名前面）</label>
+      <input type="text" id="inpPrefix" placeholder="例如 周会 / 张三二面" />
+    </div>
+
+    <div class="field">
+      <div class="switch" id="swFullWrap"><span class="sw" id="swFull"><i></i></span>
+        <span class="t">保存整轨音频</span></div>
+      <div class="sub">16k 单声道，一路约 115MB/小时。关掉只留每段音频 —— 排查识别够用，
+        排查「断句切错了」不够。</div>
+    </div>
+
+    <div class="field">
+      <div class="switch" id="swCleanWrap"><span class="sw" id="swClean"><i></i></span>
+        <span class="t">会议结束后自动清理录音</span></div>
+      <div class="sub">只删 wav，清单（manifest.jsonl）和稿子保留。</div>
+    </div>
+
+    <div class="field">
+      <label>本次会议文件夹</label>
+      <div id="recInfo">还没有开始录音</div>
+    </div>
+  </div>
+  <div class="foot">
+    <span class="hint" id="setHint"></span>
+    <span style="display:flex;gap:8px">
+      <button id="btnOpenRec">打开文件夹</button>
+      <button id="btnCleanRec">清理音频</button>
+      <button class="primary" id="btnCloseSet">完成</button>
+    </span>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const COLORS = ["#5dcaa5","#85b7eb","#ef9f27","#b39ddb","#97c459","#f09595"];
+let running = false, entries = 0, spkColor = {}, spkSeq = 0, pinned = true;
+
+// 用 key（通道|说话人）上色，不用名字：两条通道都有「说话人1」，按名字会上成同一色。
+// 不按哈希取色 —— 6 个色做哈希必然撞（「本地|我」和「远端|说话人1」实测同色），
+// 撞了就等于没上色。改成按出现顺序轮转，保证前 6 位说话人两两不同色。
+function colorOf(key){
+  if (!spkColor[key]) spkColor[key] = COLORS[spkSeq++ % COLORS.length];
+  return spkColor[key];
+}
+function resetColors(){ spkColor = {}; spkSeq = 0; }
+function keyOf(e){ return e.key || ((e.channel||"remote") + "|" + e.speaker); }
+function nameOf(e){
+  if (e.name) return e.name;
+  return ((e.channel === "local") ? "本地 · " : "远端 · ") + (e.speaker || "说话人1");
+}
+function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function hms(s){
+  s = Math.max(0, s|0);
+  const h = (s/3600)|0, m = ((s%3600)/60)|0, x = s%60;
+  return (h? String(h).padStart(2,"0")+":":"") + String(m).padStart(2,"0") + ":" + String(x).padStart(2,"0");
+}
+function setStatus(text, phase){
+  $("statusText").textContent = text;
+  $("dot").className = "dot" + (phase==="running" ? " on" : phase==="error" ? " err" : "");
+}
+function setRunning(v){
+  running = v;
+  $("btnStart").disabled = v;
+  $("btnStop").disabled = !v;
+  $("btnReplay").disabled = v;
+}
+
+function addSeg(e){
+  const empty = $("stream").querySelector(".empty");
+  if (empty) empty.remove();
+  const key = keyOf(e), nm = nameOf(e), c = colorOf(key);
+  const div = document.createElement("div");
+  div.className = "seg";
+  div.innerHTML =
+    '<span class="t">' + hms(e.start) + '</span>' +
+    '<span class="who" style="color:'+c+';border-color:'+c+'55;background:'+c+'14" title="点一下改名">' + esc(nm) + '</span>' +
+    '<span class="txt">' + esc(e.text) + (e.uncertain ? '<span class="warn" title="说话人归属不确定">⚠</span>' : '') + '</span>';
+  div.querySelector(".who").onclick = () => startEdit(key, nm, div.querySelector(".who"));
+  $("stream").appendChild(div);
+  entries++;
+  $("count").textContent = entries + " 段";
+  if (pinned) $("stream").scrollTop = $("stream").scrollHeight;
+}
+
+let lastSpeakers = [], editingKey = null, localSingle = true, splitHint = null;
+
+// 设备换了 / 麦克风静音了 —— 这类事必须让人当场看见，否则只会觉得「怎么不出字了」
+let noticeTimer = null;
+function showNotice(text, action){
+  if (!text) return;
+  const el = $("noticeBar");
+  el.textContent = text;
+  if (action){
+    const b = document.createElement("button");
+    b.textContent = action.label;
+    b.onclick = () => { el.classList.remove("show"); action.fn(); };
+    el.appendChild(b);
+  }
+  el.classList.add("show");
+  clearTimeout(noticeTimer);
+  // 带按钮的提示别急着收：这是要人做决定的，不是通知
+  noticeTimer = setTimeout(()=>el.classList.remove("show"), action ? 30000 : 12000);
+}
+
+// 「像是有两个人」时给的一键动作：不用去顶栏找开关
+function splitAction(){
+  return {
+    label: "切成多人",
+    fn: async () => {
+      const j = await post("/api/local-mode", {single: false});
+      if (j.ok){ localSingle = false; splitHint = null; renderLocalMode(); }
+      else setStatus(j.error || "切换失败", "error");
+    },
+  };
+}
+
+function renderLocalMode(){
+  const el = $("localMode");
+  el.textContent = localSingle ? "麦克风：只有我" : "麦克风：多人";
+  // 软证据（像是有两个人但不够确定）挂成常亮小灯：toast 12 秒就没了，开会时根本来不及看
+  el.className = "chip click" + (localSingle ? "" : " on") + (localSingle && splitHint ? " hint" : "");
+  el.title = localSingle
+    ? "麦克风里的话都算「我」。听出不止一个人时会自动切到「多人」；也可以点这里手动切"
+      + (splitHint ? `\n\n这次录音里像是有 2 个人（可分性 ${splitHint.gap}，${splitHint.segments} 段样本）——` +
+         `如果确实有别人在说话，点这里切成「多人」` : "")
+    : "正在区分麦克风里的不同人。只有你自己说时，点一下切回「只有我」";
+}
+$("localMode").onclick = async () => {
+  const j = await post("/api/local-mode", {single: !localSingle});
+  if (j.ok) { localSingle = !!j.local_single; splitHint = null; renderLocalMode(); }
+  else setStatus(j.error || "切换失败", "error");
+};
+
+function renderSpeakers(list){
+  lastSpeakers = list || [];
+  if (editingKey) return;  // 正在改名就先别重绘，否则输入框会被冲掉
+  const box = $("speakers");
+  if (!lastSpeakers.length){
+    box.innerHTML = '<div class="meta">还没有识别到说话人</div>';
+    $("spkCount").textContent = "—";
+    return;
+  }
+  const max = Math.max(...lastSpeakers.map(x=>x.seconds), 1);
+  box.innerHTML = lastSpeakers.map(x=>{
+    const key = x.key || ((x.channel||"remote")+"|"+x.speaker);
+    const nm = x.name || ((x.channel==="local"?"本地 · ":"远端 · ") + x.speaker);
+    const c = colorOf(key);
+    const pct = Math.round(x.seconds / max * 100);
+    return '<div class="spk" data-key="'+esc(key)+'" data-name="'+esc(nm)+'" title="点一下改名字">' +
+      '<span class="nm" style="color:'+c+'">'+esc(nm)+'</span>' +
+      '<span class="bar"><i style="width:'+pct+'%;background:'+c+'"></i></span>' +
+      '<span class="sec">'+hms(x.seconds)+'</span>' +
+      '<span class="ops"><span class="op edit" title="改名">✎</span>' +
+      '<span class="op merge" title="并入另一个人（同一个人被拆成两个时用）">⇥</span></span></div>';
+  }).join("");
+  $("spkCount").textContent = lastSpeakers.length + " 位";
+  box.querySelectorAll(".spk").forEach(el=>{
+    el.onclick = () => startEdit(el.dataset.key, el.dataset.name, el.querySelector(".nm"));
+    const m = el.querySelector(".merge");
+    if (m) m.onclick = ev => { ev.stopPropagation(); startMerge(el.dataset.key, m); };
+  });
+}
+
+// 就地改名：Enter 保存、Esc 取消、点别处也保存。不再用 prompt（关掉弹出的窗口，
+// 开会时体验差，而且容易输错）。
+function startEdit(key, dispName, span){
+  if (editingKey || !span) return;
+  editingKey = key;
+  const cur = String(dispName || "").split(" · ").pop();
+  const input = document.createElement("input");
+  input.className = "ren";
+  input.value = cur;
+  input.placeholder = "改个名字，回车保存";
+  span.replaceWith(input);
+  input.focus();
+  input.select();
+  let closed = false;
+  // 取消时要把它换回原来的 span：右栏重绘不到气泡，输入框会永远留在稿子里
+  const restore = () => { if (input.parentNode) input.replaceWith(span); };
+  const finish = (save) => {
+    if (closed) return;
+    closed = true;
+    const v = input.value.trim();
+    editingKey = null;
+    if (save && v && v !== cur) rename(key, v);   // 保存走整体重绘，span 会被新节点替换
+    else { restore(); renderSpeakers(lastSpeakers); }
+  };
+  input.onkeydown = ev => {
+    if (ev.key === "Enter") { ev.preventDefault(); finish(true); }
+    else if (ev.key === "Escape") { ev.preventDefault(); finish(false); }
+  };
+  input.onblur = () => finish(true);
+}
+
+// 合并：把一个人并进另一个人。改名解决不了「两个名字其实是同一个人」，
+// 换麦克风后声纹漂了、或者本地从「只有我」切成「多人」时都会撞上这种情况。
+function startMerge(key, anchor){
+  if (editingKey) return;
+  const ch = String(key).split("|")[0];
+  const others = (lastSpeakers||[]).filter(x=>{
+    const k = x.key || ((x.channel||"remote")+"|"+x.speaker);
+    return k !== key && (x.channel || "remote") === ch;
+  });
+  if (!others.length){ setStatus("只有一个说话人，没得合并", "idle"); return; }
+  editingKey = key;   // 借用「正在编辑」标记，期间不要重绘这一行
+  const sel = document.createElement("select");
+  sel.innerHTML = '<option value="">并入…</option>' + others.map(x=>{
+    const k = x.key || ((x.channel||"remote")+"|"+x.speaker);
+    return '<option value="'+esc(k)+'">'+esc(x.name || x.speaker)+'</option>';
+  }).join("");
+  anchor.replaceWith(sel);
+  sel.focus();
+  let closed = false;
+  const finish = async (apply) => {
+    if (closed) return;
+    closed = true;
+    const v = sel.value;
+    editingKey = null;
+    sel.replaceWith(anchor);
+    if (apply && v){
+      const j = await post("/api/merge", {src: key, dst: v});
+      if (!j.ok){ setStatus(j.error || "合并失败", "error"); }
+      delete spkColor[key];
+      await reload();
+    } else {
+      renderSpeakers(lastSpeakers);
+    }
+  };
+  sel.onchange = () => finish(true);
+  sel.onblur = () => finish(false);
+}
+
+// 改了名字/合并/换了设备之后，整页按服务端的真实状态重画（别在本地猜）
+async function reload(){
+  const s = await (await fetch("/api/state")).json();
+  renderSpeakers(s.speakers);
+  entries = 0;
+  $("stream").innerHTML = "";
+  if (!(s.entries||[]).length) $("stream").innerHTML = '<div class="empty">还没有内容</div>';
+  (s.entries||[]).forEach(x=>addSeg(x));
+  if (pinned) $("stream").scrollTop = $("stream").scrollHeight;
+  localSingle = !!s.local_single;
+  splitHint = s.split_hint || null;
+  renderLocalMode();
+  renderMeta(s);
+}
+
+function renderMeta(s){
+  // 设备名可点：中途换麦克风不用重启，点了直接换
+  const d = s.devices || {};
+  const row = (ch, label) => {
+    if (!d[ch]) return '<div>' + label + ' <b>—</b></div>';
+    return '<div>' + label + ' <b class="dev" data-ch="' + ch + '" title="点一下换设备">' +
+      esc(d[ch]) + '</b></div>';
+  };
+  $("meta").innerHTML =
+    '<div>引擎 <b>' + esc(s.asr || "—") + '</b></div>' +
+    '<div>断句 <b>' + esc(s.vad || "—") + '</b></div>' +
+    '<div>说话人分离 <b>' + (s.diarize ? "已开启" : "关闭") + '</b>' +
+      (s.diarize && s.diarize_backend ? '<span style="opacity:.6"> · ' + esc(s.diarize_backend) + '</span>' : '') +
+    '</div>' +
+    row("remote", "远端") + row("local", "本地") +
+    '<div class="hint" style="margin-top:4px">设备名可以点，中途换设备不用重启</div>' +
+    (s.error ? '<div style="color:var(--red)">' + esc(s.error) + '</div>' : '');
+  $("meta").querySelectorAll(".dev").forEach(el=>{
+    el.onclick = () => pickDevice(el);
+  });
+}
+
+async function pickDevice(el){
+  if ($("meta").querySelector("select")) return;  // 已经有一个在选择中
+  const ch = el.dataset.ch;
+  const name = el.textContent;
+  let info = {};
+  try { info = await (await fetch("/api/devices")).json(); } catch(e){}
+  const list = ch === "remote" ? (info.loopbacks || []) : (info.inputs || []);
+  const sel = document.createElement("select");
+  sel.innerHTML = '<option value="">跟随系统默认</option>' + list.map(n =>
+    '<option value="' + esc(n) + '"' + (n === name ? " selected" : "") + '>' + esc(n) + '</option>'
+  ).join("");
+  el.replaceWith(sel);
+  sel.focus();
+  let closed = false;
+  const finish = async (apply) => {
+    if (closed) return;
+    closed = true;
+    const v = sel.value;
+    sel.replaceWith(el);
+    if (!apply) return;
+    const j = await post("/api/rebind", {channel: ch, device: v});
+    if (!j.ok) setStatus(j.error || "换设备失败", "error");
+    else reload();
+  };
+  sel.onchange = () => finish(true);
+  sel.onblur = () => finish(false);
+}
+
+function reset(){
+  entries = 0; resetColors();
+  $("stream").innerHTML = '<div class="empty">正在等第一句话…</div>';
+  $("count").textContent = "0 段";
+  renderSpeakers([]);
+}
+
+function handle(m){
+  switch(m.type){
+    case "snapshot":
+      reset();
+      (m.entries||[]).forEach(e=>addSeg(e));
+      renderSpeakers(m.speakers);
+      renderMeta(m);
+      setRunning(!!m.running);
+      if (m.local_single !== undefined){ localSingle = !!m.local_single; renderLocalMode(); }
+      if (m.split_hint !== undefined) { splitHint = m.split_hint; renderLocalMode(); }
+      if (m.notice) showNotice(m.notice, m.split_hint ? splitAction() : null);
+      if (m.recording){ recInfo = m.recording; paintRecInfo(); }
+      if (m.settings){ settings = m.settings; paintSettings(); }
+      if (m.asr) { $("asrChip").textContent = m.asr; $("asrChip").className = "chip on"; }
+      if (m.running) setStatus("正在转写", "running");
+      break;
+    case "status":
+      setStatus(m.text, m.phase);
+      if (m.asr){ $("asrChip").textContent = m.asr; $("asrChip").className = "chip on"; }
+      if (m.devices) fetch("/api/state").then(r=>r.json()).then(renderMeta).catch(()=>{});
+      if (m.recording){ recInfo = m.recording; paintRecInfo(); }
+      if (m.phase === "running") setRunning(true);
+      if (m.phase === "idle" && running) setRunning(false);
+      break;
+    case "segment": addSeg(m); break;
+    case "speakers": renderSpeakers(m.list); break;
+    case "notice":
+      showNotice(m.text, m.split_hint ? splitAction() : null);
+      // 软证据（像是有两个人）挂到开关上常亮，别只做一条 12 秒的 toast
+      if (m.split_hint !== undefined) { splitHint = m.split_hint; renderLocalMode(); }
+      // 设备名变了要跟着更新，但别把正在展开的设备下拉框冲掉
+      if (m.devices && !$("meta").querySelector("select")){
+        fetch("/api/state").then(r=>r.json()).then(renderMeta).catch(()=>{});
+      }
+      break;
+    case "mode":
+      localSingle = !!m.local_single; splitHint = null; renderLocalMode();
+      break;
+    case "rebuild":
+      // 服务端改了历史条目的标签（影子声纹扶正后补标签、切回单人时并回「我」、
+      // 离线后端每 30 秒重刷一次结果），整体重画一遍，别在本地猜。
+      // 正在改名时跳过：重画会把输入框冲掉，人正在打字呢
+      if (!editingKey) reload();
+      break;
+    case "recording":
+      recInfo = m.summary || {};
+      paintRecInfo();
+      if (recInfo.dir) showNotice("录音已收尾：" + recInfo.dir + (recInfo.removed ? "（音频已清理）" : ""));
+      break;
+    case "error": setStatus(m.text, "error"); break;
+  }
+}
+
+function connect(){
+  const ws = new WebSocket((location.protocol==="https:"?"wss://":"ws://") + location.host + "/ws");
+  ws.onopen = () => setStatus("已连接", running ? "running" : "idle");
+  ws.onclose = () => { setStatus("连接断开，3 秒后重连", "error"); setTimeout(connect, 3000); };
+  ws.onmessage = e => { try { handle(JSON.parse(e.data)); } catch(err){ console.error(err); } };
+}
+
+async function post(url, body){
+  const r = await fetch(url, {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body||{})});
+  return r.json();
+}
+
+$("btnStart").onclick = async () => {
+  setStatus("正在启动…", "idle");
+  try {
+    const j = await post("/api/start", {});
+    if (!j.ok) { setStatus(j.error || "启动失败", "error"); return; }
+    reset(); setRunning(true); setStatus("正在转写，说话即可", "running");
+    const s = await (await fetch("/api/state")).json(); renderMeta(s);
+  } catch(e){ setStatus("启动失败：" + e.message, "error"); }
+};
+$("btnStop").onclick = async () => {
+  setStatus("正在收尾…", "idle");
+  const j = await post("/api/stop", {});
+  setRunning(false);
+  setStatus("已停止，共 " + (j.entries||0) + " 段", "idle");
+  $("btnExport").click();
+};
+$("btnReplay").onclick = async () => {
+  const f = $("filePath").value.trim();
+  if (!f){ $("filePath").focus(); return; }
+  reset(); setRunning(true); setStatus("回放中：" + f, "running");
+  const j = await post("/api/start", {file: f});
+  if (!j.ok) { setStatus(j.error || "回放失败", "error"); setRunning(false); }
+};
+$("btnExport").onclick = async () => {
+  const j = await post("/api/export", {fmt:"md"});
+  if (!j.ok){ setStatus(j.error || "导出失败", "error"); return; }
+  setStatus("已导出 " + j.name, "idle");
+  window.open("/api/download?name=" + encodeURIComponent(j.name), "_blank");
+};
+async function rename(key, nw){
+  const j = await post("/api/rename", {old: key, new: nw});
+  if (j.ok){
+    setStatus("已改名为 " + nw, "idle");
+    // 颜色跟着人走，不跟着名字走：把旧 key 的颜色交给新 key，改完不会突然换色
+    const ch = String(key).split("|")[0];
+    if (spkColor[key]) spkColor[ch + "|" + nw] = spkColor[key];
+    await reload();
+  } else {
+    setStatus("改名失败", "error");
+    renderSpeakers(lastSpeakers);
+  }
+}
+
+// ---------- 设置 ----------
+let settings = {}, recInfo = {};
+
+function swPaint(el, on){ el.classList.toggle("on", !!on); }
+
+function paintSettings(){
+  swPaint($("swSave"), settings.save_audio);
+  swPaint($("swFull"), settings.full_audio);
+  swPaint($("swClean"), settings.clean_on_stop);
+  $("inpDir").value = settings.record_dir || "";
+  $("inpPrefix").value = settings.session_prefix || "";
+  $("dirHint").textContent = "实际目录：" + (settings.base_dir || "—");
+  paintRecInfo();
+}
+
+function paintRecInfo(){
+  const el = $("recInfo");
+  const d = recInfo.dir;
+  if (d){
+    el.textContent = d + (recInfo.segments ? ` · ${recInfo.segments} 段 · ${recInfo.mb} MB` : "");
+    el.style.color = "var(--muted)";
+  } else {
+    el.textContent = settings.save_audio ? "下次开始转写时创建" : "录音未开启（打开上面的开关后，每次开始转写都会建）";
+    el.style.color = "var(--dim)";
+  }
+}
+
+async function patchSettings(patch){
+  try {
+    settings = await post("/api/settings", patch);
+    paintSettings();
+    $("setHint").textContent = "已保存";
+    setTimeout(()=>{ $("setHint").textContent = ""; }, 1600);
+  } catch(e){
+    $("setHint").textContent = "保存失败：" + e.message;
+  }
+}
+
+$("swSaveWrap").onclick = () => patchSettings({save_audio: !settings.save_audio});
+$("swFullWrap").onclick = () => patchSettings({full_audio: !settings.full_audio});
+$("swCleanWrap").onclick = () => patchSettings({clean_on_stop: !settings.clean_on_stop});
+$("inpDir").onchange = () => patchSettings({record_dir: $("inpDir").value});
+$("inpPrefix").onchange = () => patchSettings({session_prefix: $("inpPrefix").value});
+
+function openSheet(on){
+  $("mask").classList.toggle("show", on);
+  $("sheet").classList.toggle("show", on);
+  if (on) { paintSettings(); $("setHint").textContent = ""; }
+}
+$("btnSettings").onclick = () => openSheet(true);
+$("btnCloseSet").onclick = () => openSheet(false);
+$("mask").onclick = () => openSheet(false);
+
+$("btnOpenRec").onclick = async () => {
+  if (!recInfo.dir){ $("setHint").textContent = "还没有会议文件夹"; return; }
+  const j = await post("/api/open-folder", {path: recInfo.dir});
+  if (!j.ok) $("setHint").textContent = j.error || "打不开";
+};
+$("btnCleanRec").onclick = async () => {
+  if (!recInfo.dir){ $("setHint").textContent = "还没有录音"; return; }
+  if (!confirm("删掉本次会议的所有 wav？清单和稿子会保留。")) return;
+  const j = await post("/api/clean-audio", {});
+  $("setHint").textContent = j.ok ? `已清理 ${j.removed} 个文件` : (j.error || "清理失败");
+  recInfo = Object.assign({}, recInfo, {segments: 0, mb: 0});
+  paintRecInfo();
+};
+
+$("stream").addEventListener("scroll", () => {
+  const el = $("stream");
+  pinned = el.scrollTop + el.clientHeight >= el.scrollHeight - 40;
+});
+
+renderLocalMode();
+fetch("/api/settings").then(r=>r.json()).then(s=>{ settings = s; paintSettings(); }).catch(()=>{});
+connect();
+fetch("/api/state").then(r=>r.json()).then(s=>{
+  if (!s) return;
+  if (s.local_single !== undefined){ localSingle = !!s.local_single; splitHint = s.split_hint || null; renderLocalMode(); }
+  if (s.asr) { renderMeta(s); setRunning(!!s.running); }
+  if (s.notice) showNotice(s.notice, s.split_hint ? splitAction() : null);
+}).catch(()=>{});
+</script>
+</body>
+</html>

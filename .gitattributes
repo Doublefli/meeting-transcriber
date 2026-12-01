@@ -1,0 +1,7 @@
+# 统一换行符：代码按 LF 存、按 LF 出，避免 Windows/macOS 来回改整份文件
+* text=auto eol=lf
+
+# 二进制，别让 git 试图做文本 diff / 换行转换
+*.wav binary
+*.onnx binary
+*.png binary
