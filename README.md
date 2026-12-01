@@ -231,10 +231,9 @@ python transcribe.py --file 录音.wav --out 稿子.md
 
 放到下面任一位置即可，按顺序查找：
 
-1. `MT_MODELS` 环境变量指定的目录
+1. `MT_MODELS` 环境变量指定的目录（可以写多个，用 `;` 分隔）
 2. 本项目的 `models/`
-3. `../interview-copilot/asr_lab/models/`
-4. `~/.cache/meeting-transcriber/`
+3. `~/.cache/meeting-transcriber/`
 
 ```bash
 mkdir -p models/sensevoice models/vad models/speaker

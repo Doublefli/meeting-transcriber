@@ -49,7 +49,6 @@ def _candidates(*names: str) -> list[Path]:
     dirs = [Path(p) for p in (_s("MT_MODELS") or "").split(os.pathsep) if p]
     dirs += [
         ROOT / "models",
-        ROOT.parent / "interview-copilot" / "asr_lab" / "models",
         Path.home() / ".cache" / "meeting-transcriber",
     ]
     out = []

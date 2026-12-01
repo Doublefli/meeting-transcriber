@@ -14,10 +14,11 @@ from __future__ import annotations
 import sys
 import threading
 import time
+from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, r"C:\Users\91676\WorkBuddy\2026-11-28-07-51-04\meeting-transcriber")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import mt.audio as A
 from mt.config import Config
